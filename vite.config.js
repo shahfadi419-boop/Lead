@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const visaUrl       = env.VITE_VISA_API_URL        || 'http://localhost:8000'
+  const chatUrl       = env.VITE_CHAT_API_URL        || 'http://localhost:8000'
   const facebookUrl   = env.VITE_FACEBOOK_API_URL    || visaUrl
   const whatsappUrl   = env.VITE_WHATSAPP_API_URL    || visaUrl
   const realEstateUrl = env.VITE_REAL_ESTATE_API_URL || 'http://localhost:8010'
@@ -25,6 +26,12 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       host: '0.0.0.0',
       proxy: {
+        '/chat-api': {
+          target: chatUrl,
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/chat-api/, ''),
+          configure: configureTunnelProxy,
+        },
         '/facebook-api': {
           target: facebookUrl,
           changeOrigin: true,
@@ -53,6 +60,7 @@ export default defineConfig(({ mode }) => {
           target: realEstateUrl,
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/real-estate-api/, ''),
+          configure: configureTunnelProxy,
         },
         '/real-estate-sse': {
           target: realEstateSseUrl,

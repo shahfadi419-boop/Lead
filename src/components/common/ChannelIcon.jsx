@@ -1,4 +1,5 @@
 import React from 'react';
+import { MessageCircleMore } from 'lucide-react';
 
 export function ChannelIcon({ channel, className = "w-5 h-5", showBadge = false }) {
   switch (channel?.toLowerCase()) {
@@ -66,7 +67,7 @@ export function ChannelIcon({ channel, className = "w-5 h-5", showBadge = false 
     default:
       return (
         <span className={`inline-flex items-center justify-center rounded-lg bg-brand-500 text-white shrink-0 shadow-sm ${className}`}>
-          <img src="/leadhive-icon.png" alt="LeadHive AI" className="w-[72%] h-[72%] object-contain" />
+          <MessageCircleMore className="h-[68%] w-[68%]" strokeWidth={2.25} aria-hidden="true" />
         </span>
       );
   }

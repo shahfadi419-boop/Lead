@@ -207,3 +207,66 @@ export function getPlatformEngagement(platform, options) {
 export function getPlatformPageInfo(platform, options) {
   return platformRequest(platform, 'page-info', options);
 }
+
+export const ESTATE_DASHBOARD_API_URL = (
+  import.meta.env.DEV ? '/real-estate-api' : '/api/real-estate'
+);
+
+async function estateDashboardRequest(endpoint, platform, options = {}) {
+  const platformEndpoint = `${endpoint}/${platform}`;
+  const query = new URLSearchParams(import.meta.env.DEV
+    ? options.query
+    : { endpoint: platformEndpoint, ...options.query });
+  const requestUrl = import.meta.env.DEV
+    ? `${ESTATE_DASHBOARD_API_URL}/estate/${platformEndpoint}${query.size ? `?${query}` : ''}`
+    : `${ESTATE_DASHBOARD_API_URL}?${query}`;
+  let response;
+  let data;
+
+  try {
+    response = await fetch(requestUrl, {
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+      signal: options.signal,
+    });
+    const text = await response.text();
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = text;
+      }
+    }
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    throw new Error(`Could not reach the ${platform} dashboard backend for ${endpoint}.`, { cause: error });
+  }
+
+  if (!response.ok) {
+    const detail = data && typeof data === 'object' && typeof data.detail === 'string'
+      ? `: ${data.detail}`
+      : '';
+    throw new Error(`${platform} dashboard request failed (${response.status})${detail}`);
+  }
+
+  if (data === null || typeof data !== 'object') {
+    throw new Error(`${platform} dashboard backend returned an invalid response for ${endpoint}.`);
+  }
+
+  return data;
+}
+
+export function getEstateDashboardStats(platform, options) {
+  return estateDashboardRequest('stats', platform, options);
+}
+
+export function getEstateDashboardLeads(platform, options) {
+  return estateDashboardRequest('leads', platform, {
+    ...options,
+    query: { ...options?.query, limit: '200' },
+  });
+}
+
+export function getEstateDashboardEngagement(platform, options) {
+  return estateDashboardRequest('engagement', platform, options);
+}

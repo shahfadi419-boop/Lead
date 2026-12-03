@@ -12,6 +12,7 @@ import { BookDemoPage } from './components/demo/BookDemoPage';
 import { PageLoader } from './components/common/PageLoader';
 import { SharedChannelDashboard } from './dashboards/SharedChannelDashboard';
 import { YouTubeDashboard } from './dashboards/YouTubeDashboard';
+import { ChatWidget } from './components/common/ChatWidget';
 
 export function App() {
   const [activeRoute, setActiveRoute] = useState('home');
@@ -27,7 +28,9 @@ export function App() {
       if (path === '/dashboard') {
         const platform = new URLSearchParams(window.location.search).get('platform');
         setDashboardPlatform(
-          platform === 'whatsapp' || platform === 'youtube' ? platform : 'facebook',
+          platform === 'whatsapp' || platform === 'youtube' || platform === 'website'
+            ? platform
+            : 'facebook',
         );
         setActiveRoute('dashboard');
       } else if (path === '/book-demo' || hash === '#book-demo') {
@@ -58,12 +61,14 @@ export function App() {
   const handleNavigate = (route, platform) => {
     setActiveRoute(route);
     if (route === 'dashboard') {
-      const selectedPlatform = ['whatsapp', 'youtube'].includes(platform) ? platform : 'facebook';
+      const selectedPlatform = ['whatsapp', 'youtube', 'website'].includes(platform) ? platform : 'facebook';
       setDashboardPlatform(selectedPlatform);
       window.history.pushState(null, '', `/dashboard?platform=${selectedPlatform}`);
       document.title = selectedPlatform === 'youtube'
         ? 'YouTube Comment Dashboard'
-        : `${selectedPlatform === 'whatsapp' ? 'WhatsApp' : 'Facebook'} Lead Dashboard`;
+        : selectedPlatform === 'website'
+          ? 'Website Chat Dashboard'
+          : `${selectedPlatform === 'whatsapp' ? 'WhatsApp' : 'Facebook'} Lead Dashboard`;
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else if (route === 'experience') {
       setActiveRoute('home');
@@ -92,15 +97,18 @@ export function App() {
   };
 
   if (activeRoute === 'dashboard') {
-    if (dashboardPlatform === 'youtube') {
-      return <YouTubeDashboard onNavigate={handleNavigate} />;
-    }
-
     return (
-      <SharedChannelDashboard
-        platform={dashboardPlatform}
-        onNavigate={handleNavigate}
-      />
+      <>
+        {dashboardPlatform === 'youtube' ? (
+          <YouTubeDashboard onNavigate={handleNavigate} />
+        ) : (
+          <SharedChannelDashboard
+            platform={dashboardPlatform}
+            onNavigate={handleNavigate}
+          />
+        )}
+        {dashboardPlatform === 'website' && <ChatWidget showLauncher={false} />}
+      </>
     );
   }
 
@@ -163,7 +171,6 @@ export function App() {
 
       {/* Global Footer */}
       <Footer onNavigate={handleNavigate} />
-
     </div>
   );
 }

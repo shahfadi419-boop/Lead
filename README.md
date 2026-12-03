@@ -72,6 +72,10 @@ VITE_REAL_ESTATE_SSE_BASE=http://localhost:8010
 # WhatsApp Business number — digits only or with country code, spaces/+ stripped automatically
 VITE_WHATSAPP_NUMBER=923001234567
 
+# Chat bot/dashboard backend origin (FastAPI server exposing POST /chat and
+# /estate/{stats,leads,engagement}/{web|messenger|whatsapp})
+VITE_CHAT_API_URL=http://localhost:8000
+
 # Google reCAPTCHA v2 checkbox (public site key)
 VITE_RECAPTCHA_SITE_KEY=your_recaptcha_site_key
 ```
@@ -87,12 +91,20 @@ In production (Vercel), set the backend base URLs for the serverless proxies:
 | `VITE_REAL_ESTATE_SSE_BASE` | Real Estate backend base URL for live updates |
 | `YOUTUBE_API_URL` (or `VITE_YOUTUBE_API_URL`) | YouTube backend base URL |
 | `VITE_WHATSAPP_NUMBER` | WhatsApp Business number for the experience link |
+| `VITE_CHAT_API_URL` | Chat bot backend origin; allow the website origin in backend CORS |
 | `VITE_RECAPTCHA_SITE_KEY` | Google reCAPTCHA v2 checkbox site key |
 
 Keep the existing API URL variables. Set the two SSE base variables to the same
 backend hosts as Visa and Real Estate respectively, in Vercel as well as local
 `.env` configuration, then redeploy. Live updates use same-origin Vercel streaming
 proxies in production and the Vite SSE proxies in local development.
+
+The shared lead dashboard uses the Real Estate API origin for platform-scoped
+stats, leads, engagement, and SSE: Facebook Real Estate maps to `messenger`,
+WhatsApp maps to `whatsapp`, and Website Chat maps to `web`. The backend must
+provide `/estate/stats/{platform}`, `/estate/leads/{platform}`,
+`/estate/engagement/{platform}`, and
+`/estate/dashboard/stream?platform={platform}`.
 
 Register the production hostname in the Google reCAPTCHA admin console using the
 reCAPTCHA v2 **“I'm not a robot” Checkbox** type. The demo form submits to the YouTube

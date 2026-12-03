@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ExternalLink, RefreshCw } from 'lucide-react';
+import { ArrowLeft, ExternalLink, MessageCircle, RefreshCw } from 'lucide-react';
+import { OPEN_CHAT_EVENT } from '../components/common/ChatWidget';
 import {
-  getVisaEngagement,
-  getVisaLeads,
-  getVisaStats,
-  getPlatformEngagement,
-  getPlatformLeads,
-  getPlatformStats,
-  triggerVisaExtraction,
+  getEstateDashboardEngagement,
+  getEstateDashboardLeads,
+  getEstateDashboardStats,
+  ESTATE_DASHBOARD_API_URL,
 } from './api';
 
 const EMPTY_SOURCE = {
@@ -21,6 +19,7 @@ const EMPTY_SOURCE = {
 const PLATFORM_LABELS = {
   facebook: 'Facebook',
   whatsapp: 'WhatsApp Business',
+  website: 'Website Chat',
 };
 
 const METRICS = [
@@ -101,38 +100,40 @@ function formatLeadDateTime(lead) {
   }).format(timestamp);
 }
 
-function getChannelStats(stats, platform) {
-  const platformStats = stats?.by_platform?.find(
-    (item) => String(item.platform || '').toLowerCase() === platform,
-  );
-  return {
-    total_leads: platformStats?.leads,
-    engaged_users: platformStats?.engaged_users,
-    total_messages: platformStats?.total_messages,
-    qualified_leads: platformStats?.qualified,
-  };
+const PLATFORM_ALIASES = {
+  facebook: new Set(['facebook', 'facebook messenger', 'messenger', 'fb']),
+  whatsapp: new Set(['whatsapp', 'whatsapp business', 'wa']),
+  website: new Set(['web', 'website', 'website chat', 'web chat', 'webchat']),
+};
+
+function matchesPlatform(value, platform) {
+  const normalized = String(value || '').trim().toLowerCase().replace(/[_-]+/g, ' ');
+  return PLATFORM_ALIASES[platform]?.has(normalized) || false;
 }
 
-function getChannelDashboardData(data, platform) {
-  const engagement = data.engagement?.by_platform?.find(
-    (item) => String(item.platform || '').toLowerCase() === platform,
-  );
+function filterLeadsByPlatform(data, platform) {
+  const leads = Array.isArray(data.leads) ? data.leads : null;
+  const filteredLeads = leads
+    ? leads.filter((lead) => matchesPlatform(lead.platform || lead.channel, platform))
+    : data.leads;
+  const hasDifferentPlatformOnly = platform === 'facebook'
+    && Boolean(leads?.length)
+    && leads.every((lead) => {
+      const channel = lead.platform || lead.channel;
+      return channel && !matchesPlatform(channel, platform);
+    });
+
+  if (!hasDifferentPlatformOnly) {
+    return { ...data, leads: filteredLeads };
+  }
 
   return {
     ...data,
-    stats: data.stats ? getChannelStats(data.stats, platform) : null,
-    leads: Array.isArray(data.leads)
-      ? data.leads.filter((lead) => String(lead.platform || '').toLowerCase() === platform)
-      : data.leads,
-    engagement,
-    hasUnsegmentedEngagement: Boolean(data.engagement && !engagement),
+    stats: null,
+    leads: filteredLeads,
+    engagement: null,
+    sourceMismatch: 'This backend returned Website Chat leads for the Facebook dashboard. Configure VITE_REAL_ESTATE_API_URL to use the Facebook Real Estate backend.',
   };
-}
-
-function getConnection(pageInfo, label) {
-  return label === 'WhatsApp Business'
-    ? pageInfo?.whatsapp || pageInfo
-    : pageInfo?.facebook || pageInfo;
 }
 
 function MetricCards({ stats, loading, label }) {
@@ -172,7 +173,7 @@ function LeadsTable({ data, loading, label }) {
     { label: 'Name', value: (lead) => lead.name },
     { label: 'Phone', value: (lead) => lead.phone ? maskPhone(lead.phone) : '—' },
   ];
-  const sourceColumns = label === 'Real Estate'
+  const sourceColumns = ['Real Estate', 'Website Chat', 'WhatsApp Business'].includes(label)
     ? [
       ...sharedColumns,
       { label: 'Property Type', value: (lead) => lead.property_type },
@@ -306,7 +307,7 @@ function LiveExperienceLink({ label, href, platform, displayPhoneNumber, linkTex
   );
 }
 
-function SourceDashboard({ label, data, loading, isVisaSource, showConnectionStatus }) {
+function SourceDashboard({ label, data, loading, showConnectionStatus }) {
   const engagement = data.engagement || {};
   const buckets = Array.isArray(engagement.buckets) ? engagement.buckets : [];
 
@@ -317,16 +318,26 @@ function SourceDashboard({ label, data, loading, isVisaSource, showConnectionSta
         {showConnectionStatus && (
           <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${
             data.errors.stats
+              || data.sourceMismatch
               ? 'bg-red-50 text-red-700'
               : data.stats
                 ? 'bg-emerald-50 text-emerald-700'
                 : 'bg-slate-100 text-slate-600'
           }`}>
-            {data.errors.stats ? 'Connection unavailable' : data.stats ? 'Connected' : 'Connecting…'}
+            {data.errors.stats || data.sourceMismatch
+              ? 'Connection unavailable'
+              : data.stats
+                ? 'Connected'
+                : 'Connecting…'}
           </span>
         )}
       </div>
 
+      {data.sourceMismatch && (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          {data.sourceMismatch}
+        </p>
+      )}
       {Object.keys(data.errors).length > 0 && (
         <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           Some {label} data could not be loaded. Check this backend connection and use Refresh to try again.
@@ -406,67 +417,31 @@ function SourceDashboard({ label, data, loading, isVisaSource, showConnectionSta
   );
 }
 
-function transformSsePayload(raw) {
-  return {
-    stats: {
-      by_platform: [{
-        platform: raw.stats.platform,
-        leads: raw.stats.total_leads,
-        engaged_users: raw.stats.engaged_users,
-        total_messages: raw.stats.total_messages,
-        qualified: raw.stats.total_leads,
-      }],
-    },
-    leads: raw.leads,
-    engagement: {
-      by_platform: [raw.engagement],
-      total_users: raw.engagement.total_users,
-      buckets: raw.engagement.buckets,
-    },
-    pageInfo: null,
-    errors: {},
-  };
-}
-
 export function SharedChannelDashboard({ platform, onNavigate }) {
   const [dashboard, setDashboard] = useState({});
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [activeView, setActiveView] = useState('realEstate');
+  const [sourceReady, setSourceReady] = useState(false);
   const activeRequest = useRef(null);
   const loadedSources = useRef(new Set());
 
   const source = platform === 'facebook'
-    ? activeView === 'visa' ? 'facebook' : 'real-estate'
-    : 'whatsapp';
-  const isVisaSource = source === 'facebook' || source === 'whatsapp';
+    ? 'messenger'
+    : platform === 'website'
+      ? 'web'
+      : 'whatsapp';
 
   const loadSource = useCallback(async (source, signal, force = false) => {
-    if (!force && loadedSources.current.has(source)) return;
+    if (!force && loadedSources.current.has(source)) return true;
 
-    const dashboardKey = source === 'facebook'
-      ? 'visa'
-      : source === 'real-estate'
-        ? 'realEstate'
-        : 'whatsapp';
-    // facebook (visa tab) and whatsapp → ai-lead-generator backend (port 8000)
-    // real-estate → existing devtunnel backend
-    const isVisa = source === 'facebook' || source === 'whatsapp';
-    const requests = isVisa
-      ? [
-          ['stats',      () => getVisaStats(source, { signal })],
-          ['leads',      () => getVisaLeads(source, { signal })],
-          ['engagement', () => getVisaEngagement(source, { signal })],
-        ]
-      : [
-          ['stats',      () => getPlatformStats(source, { signal })],
-          ['leads',      () => getPlatformLeads(source, { signal })],
-          ['engagement', () => getPlatformEngagement(source, { signal })],
-        ];
+    const requests = [
+      ['stats',      () => getEstateDashboardStats(source, { signal })],
+      ['leads',      () => getEstateDashboardLeads(source, { signal })],
+      ['engagement', () => getEstateDashboardEngagement(source, { signal })],
+    ];
 
     setDashboard((current) => ({
       ...current,
-      [dashboardKey]: current[dashboardKey] || { ...EMPTY_SOURCE },
+      [source]: current[source] || { ...EMPTY_SOURCE },
     }));
 
     let allRequestsSucceeded = true;
@@ -475,12 +450,12 @@ export function SharedChannelDashboard({ platform, onNavigate }) {
         const value = await request();
         if (signal.aborted) return;
         setDashboard((current) => {
-          const sourceData = current[dashboardKey] || { ...EMPTY_SOURCE };
+          const sourceData = current[source] || { ...EMPTY_SOURCE };
           const errors = { ...sourceData.errors };
           delete errors[key];
           return {
             ...current,
-            [dashboardKey]: { ...sourceData, [key]: value, errors },
+            [source]: { ...sourceData, [key]: value, errors },
           };
         });
       } catch (error) {
@@ -488,10 +463,10 @@ export function SharedChannelDashboard({ platform, onNavigate }) {
         allRequestsSucceeded = false;
         console.error(`[${source} dashboard] Could not load ${key}`, error);
         setDashboard((current) => {
-          const sourceData = current[dashboardKey] || { ...EMPTY_SOURCE };
+          const sourceData = current[source] || { ...EMPTY_SOURCE };
           return {
             ...current,
-            [dashboardKey]: {
+            [source]: {
               ...sourceData,
               errors: { ...sourceData.errors, [key]: error },
             },
@@ -501,15 +476,17 @@ export function SharedChannelDashboard({ platform, onNavigate }) {
     }));
 
     if (!signal.aborted && allRequestsSucceeded) loadedSources.current.add(source);
+    return !signal.aborted && allRequestsSucceeded;
   }, []);
 
   useEffect(() => {
     const controller = new AbortController();
     activeRequest.current = controller;
-    setRefreshing(false);
+    setSourceReady(false);
     setLoading(!loadedSources.current.has(source));
-    loadSource(source, controller.signal).finally(() => {
+    loadSource(source, controller.signal).then((loaded) => {
       if (controller.signal.aborted) return;
+      setSourceReady(loaded);
       setLoading(false);
       if (activeRequest.current === controller) activeRequest.current = null;
     });
@@ -518,77 +495,48 @@ export function SharedChannelDashboard({ platform, onNavigate }) {
       controller.abort();
       if (activeRequest.current === controller) activeRequest.current = null;
     };
-  }, [activeView, loadSource, platform]);
+  }, [loadSource, platform]);
 
-  // SSE live updates — visa sources (facebook visa tab + whatsapp)
+  // SSE updates only the selected platform's stats, engagement, and leads.
   useEffect(() => {
-    if (!isVisaSource) return;
-    const dashboardKey = source === 'facebook' ? 'visa' : 'whatsapp';
-    const visaStreamUrl = import.meta.env.DEV
-      ? `/visa-sse/dashboard/stream?platform=${source}`
-      : `/api/visa-stream?platform=${source}`;
-    const es = new EventSource(visaStreamUrl);
+    if (!sourceReady) return;
+    const encodedPlatform = encodeURIComponent(source);
+    const streamUrl = import.meta.env.DEV
+      ? `/real-estate-sse/estate/dashboard/stream?platform=${encodedPlatform}`
+      : `/api/real-estate-stream?platform=${encodedPlatform}`;
+    const es = new EventSource(streamUrl);
 
     es.onmessage = (event) => {
       try {
+        const payload = JSON.parse(event.data);
         setDashboard((current) => ({
           ...current,
-          [dashboardKey]: transformSsePayload(JSON.parse(event.data)),
+          [source]: { ...payload, errors: {} },
         }));
-      } catch (e) {
-        console.error('[SSE visa] parse error', e);
+      } catch (error) {
+        console.error(`[SSE ${source}] parse error`, error);
       }
     };
 
-    es.onerror = () => console.warn('[SSE visa] connection error, browser will retry');
+    es.onerror = () => console.warn(`[SSE ${source}] connection error, browser will retry`);
 
     return () => es.close();
-  }, [source, isVisaSource]);
-
-  // SSE live updates — real estate source
-  useEffect(() => {
-    if (source !== 'real-estate') return;
-    const realEstateStreamUrl = import.meta.env.DEV
-      ? '/real-estate-sse/estate/dashboard/stream'
-      : '/api/real-estate-stream';
-    const es = new EventSource(realEstateStreamUrl);
-
-    es.onmessage = (event) => {
-      try {
-        const raw = JSON.parse(event.data);
-        setDashboard((current) => ({
-          ...current,
-          realEstate: { ...raw, errors: {} },
-        }));
-      } catch (e) {
-        console.error('[SSE real-estate] parse error', e);
-      }
-    };
-
-    es.onerror = () => console.warn('[SSE real-estate] connection error, browser will retry');
-
-    return () => es.close();
-  }, [source]);
+  }, [source, sourceReady]);
 
   const refreshDashboard = async () => {
     activeRequest.current?.abort();
     const controller = new AbortController();
     activeRequest.current = controller;
-    setRefreshing(true);
     setLoading(true);
+    setSourceReady(false);
     loadedSources.current.delete(source);
+    let loaded = false;
     try {
-      if (isVisaSource) {
-        // Fire extraction and give Celery ~3s to process before re-fetching
-        await triggerVisaExtraction({ signal: controller.signal }).catch(() => {});
-        await new Promise((resolve) => setTimeout(resolve, 3000));
-        if (controller.signal.aborted) return;
-      }
-      await loadSource(source, controller.signal, true);
+      loaded = await loadSource(source, controller.signal, true);
     } finally {
       if (controller.signal.aborted) return;
+      setSourceReady(loaded);
       setLoading(false);
-      setRefreshing(false);
       if (activeRequest.current === controller) activeRequest.current = null;
     }
   };
@@ -598,11 +546,6 @@ export function SharedChannelDashboard({ platform, onNavigate }) {
     import.meta.env.VITE_WHATSAPP_NUMBER || '923099104811'
   ).replace(/\D/g, '');
   const whatsappLiveExperienceUrl = whatsappNumber ? `https://wa.me/${whatsappNumber}` : null;
-  const dashboardViews = [
-    { id: 'realEstate', label: 'Real Estate' },
-    { id: 'visa', label: 'Visa' },
-  ];
-
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900 sm:px-6 sm:py-8">
       <div className="mx-auto max-w-7xl space-y-8">
@@ -628,7 +571,7 @@ export function SharedChannelDashboard({ platform, onNavigate }) {
             </h1>
             <p className="mt-1 text-sm text-slate-500">
               {platform === 'facebook'
-                ? 'Separate Visa and Real Estate performance dashboards.'
+                ? 'Facebook Real Estate lead performance and engagement overview.'
                 : 'Lead performance and engagement overview.'}
             </p>
           </div>
@@ -642,14 +585,6 @@ export function SharedChannelDashboard({ platform, onNavigate }) {
               <RefreshCw size={15} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
               Refresh
             </button>
-            {refreshing && platform === 'facebook' && (
-              <p
-                role="status"
-                className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900"
-              >
-                Recheck in 5 minutes
-              </p>
-            )}
           </div>
         </header>
 
@@ -658,24 +593,12 @@ export function SharedChannelDashboard({ platform, onNavigate }) {
           className="flex min-h-10 flex-wrap items-center gap-3"
         >
           {platform === 'facebook' && (
-            <>
-              {activeView === 'visa' && (
-                <LiveExperienceLink
-                  label="Visa"
-                  href="https://www.facebook.com/messages/t/1416240811568711"
-                  platform="facebook"
-                  linkText="Click for live experience"
-                />
-              )}
-              {activeView === 'realEstate' && (
-                <LiveExperienceLink
-                  label="Real Estate"
-                  href="https://www.facebook.com/messages/t/1451401514714679"
-                  platform="facebook"
-                  linkText="Click for live experience"
-                />
-              )}
-            </>
+            <LiveExperienceLink
+              label="Real Estate"
+              href="https://www.facebook.com/messages/t/1451401514714679"
+              platform="facebook"
+              linkText="Click for live experience"
+            />
           )}
           {platform === 'whatsapp' && whatsappLiveExperienceUrl && (
             <LiveExperienceLink
@@ -684,62 +607,41 @@ export function SharedChannelDashboard({ platform, onNavigate }) {
               platform="whatsapp"
             />
           )}
+          {platform === 'website' && (
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event(OPEN_CHAT_EVENT))}
+              aria-label="Open Website Chat live experience"
+              className="inline-flex min-h-14 w-[420px] max-w-full items-center justify-center gap-3 rounded-xl border-2 border-brand-600 bg-brand-500 px-5 py-3 text-center text-base font-bold text-white shadow-md transition hover:-translate-y-0.5 hover:border-brand-700 hover:bg-brand-600 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/20">
+                <MessageCircle size={18} aria-hidden="true" />
+              </span>
+              <span>Click for live experience</span>
+            </button>
+          )}
         </section>
 
-        {platform === 'facebook' && (
-          <nav
-            aria-label="Facebook dashboard views"
-            className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-2"
-          >
-            {dashboardViews.map(({ id, label }) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={activeView === id}
-                onClick={() => {
-                  setLoading(!loadedSources.current.has(
-                    id === 'visa' ? 'facebook' : 'real-estate',
-                  ));
-                  setActiveView(id);
-                }}
-                className={`min-h-10 rounded-lg px-4 text-sm font-medium transition ${
-                  activeView === id
-                    ? 'bg-blue-600 text-white'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
-        )}
-
         {platform === 'facebook' ? (
-          <>
-            {activeView === 'visa' && (
-              <SourceDashboard
-                label="Visa"
-                data={getChannelDashboardData(dashboard.visa || EMPTY_SOURCE, 'facebook')}
-                loading={loading}
-                isVisaSource
-                showConnectionStatus
-              />
-            )}
-            {activeView === 'realEstate' && (
-              <SourceDashboard
-                label="Real Estate"
-                data={dashboard.realEstate || EMPTY_SOURCE}
-                loading={loading}
-                showConnectionStatus
-              />
-            )}
-          </>
+          <SourceDashboard
+            label="Real Estate"
+            data={filterLeadsByPlatform(dashboard[source] || EMPTY_SOURCE, 'facebook')}
+            loading={loading}
+            showConnectionStatus
+          />
+        ) : platform === 'website' ? (
+          <SourceDashboard
+            label="Website Chat"
+            data={filterLeadsByPlatform(dashboard[source] || EMPTY_SOURCE, 'website')}
+            loading={loading}
+            showConnectionStatus
+          />
         ) : (
           <SourceDashboard
             label={title}
-            data={getChannelDashboardData(dashboard.whatsapp || EMPTY_SOURCE, 'whatsapp')}
+            data={filterLeadsByPlatform(dashboard[source] || EMPTY_SOURCE, 'whatsapp')}
             loading={loading}
-            isVisaSource
+            showConnectionStatus
           />
         )}
       </div>
