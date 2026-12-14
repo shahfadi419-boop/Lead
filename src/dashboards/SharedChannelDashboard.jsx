@@ -177,7 +177,6 @@ function LeadsTable({ data, loading, label }) {
     ...sharedColumns,
     { label: 'Email', value: (lead) => lead.email },
     { label: 'Visa Type', value: (lead) => lead.product_interest },
-    { label: 'Destination Country', value: (lead) => lead.destination_country },
     { label: 'Budget Range', value: (lead) => lead.budget_range },
     { label: 'Preferred Call Time', value: (lead) => lead.preferred_call_time },
     { label: 'Platform', value: (lead) => lead.platform },
@@ -187,19 +186,8 @@ function LeadsTable({ data, loading, label }) {
     { label: 'Handoff Requested', value: (lead) => lead.handoff_requested },
     { label: 'Summary', value: (lead) => lead.summary || lead.additional_info || lead.notes },
   ];
-  const visaHiddenColumns = new Set([
-    'Name',
-    'Phone',
-    'Visa Interest',
-    'Budget Range',
-    'Preferred Call Time',
-    'Summary',
-  ]);
-  const visibleSourceColumns = label === 'Visa'
-    ? sourceColumns.filter(({ label: columnLabel }) => !visaHiddenColumns.has(columnLabel))
-    : sourceColumns;
   const columns = [
-    ...visibleSourceColumns,
+    ...sourceColumns,
     { label: 'Date & Time', value: formatLeadDateTime },
   ];
 
