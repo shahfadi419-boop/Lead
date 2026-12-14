@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ExternalLink, MessageCircle, RefreshCw } from 'lucide-react';
-import { OPEN_CHAT_EVENT } from '../components/common/ChatWidget';
 import {
   getEstateDashboardEngagement,
   getEstateDashboardLeads,
   getEstateDashboardStats,
-  ESTATE_DASHBOARD_API_URL,
 } from './api';
+import { OPEN_CHAT_EVENT } from '../components/common/ChatWidget';
 
 const EMPTY_SOURCE = {
   stats: null,
@@ -27,6 +26,7 @@ const METRICS = [
   { label: 'Engaged Users', key: 'engaged_users' },
   { label: 'Total Messages', key: 'total_messages' },
   { label: 'Qualified Leads', key: 'qualified_leads' },
+  { label: 'Handoffs', key: 'handoff_requested' },
 ];
 
 function formatMetric(value) {
@@ -132,7 +132,7 @@ function filterLeadsByPlatform(data, platform) {
     stats: null,
     leads: filteredLeads,
     engagement: null,
-    sourceMismatch: 'This backend returned Website Chat leads for the Facebook dashboard. Configure VITE_REAL_ESTATE_API_URL to use the Facebook Real Estate backend.',
+    sourceMismatch: 'The Visa backend returned leads for another channel. Verify the Facebook/Visa backend configuration.',
   };
 }
 
@@ -140,7 +140,7 @@ function MetricCards({ stats, loading, label }) {
   return (
     <section
       aria-label={`${label} metrics`}
-      className="grid grid-cols-2 overflow-hidden rounded-xl border border-slate-200 bg-white md:grid-cols-4"
+      className="grid grid-cols-2 overflow-hidden rounded-xl border border-slate-200 bg-white md:grid-cols-5"
     >
       {METRICS.map(({ label: metricLabel, key }, index) => (
         <div
@@ -173,38 +173,33 @@ function LeadsTable({ data, loading, label }) {
     { label: 'Name', value: (lead) => lead.name },
     { label: 'Phone', value: (lead) => lead.phone ? maskPhone(lead.phone) : '—' },
   ];
-  const sourceColumns = ['Real Estate', 'Website Chat', 'WhatsApp Business'].includes(label)
-    ? [
-      ...sharedColumns,
-      { label: 'Property Type', value: (lead) => lead.property_type },
-      { label: 'City / Area', value: (lead) => lead.city_or_area },
-      { label: 'Budget', value: (lead) => lead.budget_range || lead.budget },
-      { label: 'Preferred Call Time', value: (lead) => lead.preferred_call_time },
-      { label: 'Platform', value: (lead) => lead.platform },
-      { label: 'Status', value: (lead) => formatLeadStatus(lead.stage) },
-      { label: 'Summary', value: (lead) => lead.summary || '—' },
-    ]
-    : label === 'Visa'
-      ? [
-        ...sharedColumns,
-        { label: 'Visa Interest', value: (lead) => lead.visa_interest },
-        { label: 'Country', value: (lead) => lead.country },
-        { label: 'Preferred Call Time', value: (lead) => lead.preferred_calling_time || lead.preferred_call_time },
-        { label: 'Platform', value: (lead) => lead.platform },
-        { label: 'Status', value: (lead) => formatLeadStatus(lead.lead_status || lead.stage) },
-        { label: 'Summary', value: (lead) => lead.summary || '—' },
-      ]
-      : [
-        ...sharedColumns,
-        { label: 'Interest', value: (lead) => lead.visa_interest || lead.property_type },
-        { label: 'Country', value: (lead) => lead.country },
-        { label: 'Preferred Call Time', value: (lead) => lead.preferred_calling_time || lead.preferred_call_time },
-        { label: 'Platform', value: (lead) => lead.platform },
-        { label: 'Status', value: (lead) => formatLeadStatus(lead.lead_status || lead.stage) },
-        { label: 'Summary', value: (lead) => lead.summary || '—', render: formatSummary },
-      ];
+  const sourceColumns = [
+    ...sharedColumns,
+    { label: 'Email', value: (lead) => lead.email },
+    { label: 'Visa Type', value: (lead) => lead.product_interest },
+    { label: 'Destination Country', value: (lead) => lead.destination_country },
+    { label: 'Budget Range', value: (lead) => lead.budget_range },
+    { label: 'Preferred Call Time', value: (lead) => lead.preferred_call_time },
+    { label: 'Platform', value: (lead) => lead.platform },
+    { label: 'Status', value: (lead) => formatLeadStatus(lead.stage) },
+    { label: 'Score', value: (lead) => lead.score },
+    { label: 'Messages', value: (lead) => lead.message_count },
+    { label: 'Handoff Requested', value: (lead) => lead.handoff_requested },
+    { label: 'Summary', value: (lead) => lead.summary || lead.additional_info || lead.notes },
+  ];
+  const visaHiddenColumns = new Set([
+    'Name',
+    'Phone',
+    'Visa Interest',
+    'Budget Range',
+    'Preferred Call Time',
+    'Summary',
+  ]);
+  const visibleSourceColumns = label === 'Visa'
+    ? sourceColumns.filter(({ label: columnLabel }) => !visaHiddenColumns.has(columnLabel))
+    : sourceColumns;
   const columns = [
-    ...sourceColumns,
+    ...visibleSourceColumns,
     { label: 'Date & Time', value: formatLeadDateTime },
   ];
 
@@ -234,7 +229,7 @@ function LeadsTable({ data, loading, label }) {
           <tbody>
             {leads.length ? leads.map((lead, index) => (
               <tr
-                key={lead.thread_id || lead.id || `${label}-${index}`}
+                key={lead.thread_id || lead.id || lead.user_id || `${label}-${index}`}
                 className="border-b border-slate-300 last:border-0"
               >
                 {columns.map(({ label: columnLabel, value }) => (
@@ -567,11 +562,11 @@ export function SharedChannelDashboard({ platform, onNavigate }) {
               }).format(new Date())}
             </p>
             <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
-              {platform === 'facebook' ? 'Facebook Lead Dashboard' : `${title} Lead Dashboard`}
+              {platform === 'facebook' ? 'Facebook Visa Lead Dashboard' : `${title} Lead Dashboard`}
             </h1>
             <p className="mt-1 text-sm text-slate-500">
               {platform === 'facebook'
-                ? 'Facebook Real Estate lead performance and engagement overview.'
+                ? 'Facebook Visa lead performance and engagement overview.'
                 : 'Lead performance and engagement overview.'}
             </p>
           </div>
@@ -594,7 +589,7 @@ export function SharedChannelDashboard({ platform, onNavigate }) {
         >
           {platform === 'facebook' && (
             <LiveExperienceLink
-              label="Real Estate"
+              label="Visa"
               href="https://www.facebook.com/messages/t/1451401514714679"
               platform="facebook"
               linkText="Click for live experience"
@@ -611,20 +606,19 @@ export function SharedChannelDashboard({ platform, onNavigate }) {
             <button
               type="button"
               onClick={() => window.dispatchEvent(new Event(OPEN_CHAT_EVENT))}
-              aria-label="Open Website Chat live experience"
-              className="inline-flex min-h-14 w-[420px] max-w-full items-center justify-center gap-3 rounded-xl border-2 border-brand-600 bg-brand-500 px-5 py-3 text-center text-base font-bold text-white shadow-md transition hover:-translate-y-0.5 hover:border-brand-700 hover:bg-brand-600 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+              className="inline-flex min-h-14 w-[420px] max-w-full items-center justify-center gap-3 rounded-xl border border-brand-200 bg-brand-50 px-5 py-3 text-center text-sm font-semibold text-brand-800 transition hover:border-brand-300 hover:bg-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
             >
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/20">
                 <MessageCircle size={18} aria-hidden="true" />
               </span>
-              <span>Click for live experience</span>
+              <span>Open the live Website Chat experience</span>
             </button>
           )}
         </section>
 
         {platform === 'facebook' ? (
           <SourceDashboard
-            label="Real Estate"
+            label="Visa"
             data={filterLeadsByPlatform(dashboard[source] || EMPTY_SOURCE, 'facebook')}
             loading={loading}
             showConnectionStatus

@@ -107,7 +107,7 @@ export function App() {
             onNavigate={handleNavigate}
           />
         )}
-        {dashboardPlatform === 'website' && <ChatWidget showLauncher={false} />}
+        {dashboardPlatform === 'website' && <ChatWidget />}
       </>
     );
   }
@@ -171,6 +171,7 @@ export function App() {
 
       {/* Global Footer */}
       <Footer onNavigate={handleNavigate} />
+      <ChatWidget />
     </div>
   );
 }

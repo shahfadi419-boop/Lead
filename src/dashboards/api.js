@@ -264,7 +264,7 @@ export function getEstateDashboardLeads(platform, options) {
   return estateDashboardRequest('leads', platform, {
     ...options,
     query: { ...options?.query, limit: '200' },
-  });
+  }).then((data) => (Array.isArray(data) ? { leads: data } : data));
 }
 
 export function getEstateDashboardEngagement(platform, options) {

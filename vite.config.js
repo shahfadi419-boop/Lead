@@ -32,6 +32,16 @@ export default defineConfig(({ mode }) => {
           rewrite: (path) => path.replace(/^\/chat-api/, ''),
           configure: configureTunnelProxy,
         },
+        '/widget': {
+          target: chatUrl,
+          changeOrigin: true,
+          configure: configureTunnelProxy,
+        },
+        '/chat': {
+          target: chatUrl,
+          changeOrigin: true,
+          configure: configureTunnelProxy,
+        },
         '/facebook-api': {
           target: facebookUrl,
           changeOrigin: true,

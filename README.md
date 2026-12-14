@@ -26,7 +26,7 @@ src/
 
 | Dashboard | Backend | Local port |
 |---|---|---|
-| Visa (Facebook + WhatsApp) | ai-lead-generator | 8000 |
+| Visa (Facebook) | ai-lead-generator | 8000 |
 | Real Estate | real-estate-ragbase-ai-agent | 8010 |
 | YouTube | YouTube FastAPI | devtunnel |
 
@@ -36,7 +36,7 @@ All three are connected via Vite dev proxy in `vite.config.js` (targets read fro
 
 | URL | Shows |
 |---|---|
-| `/dashboard?platform=facebook` | Facebook dashboard — Visa tab + Real Estate tab |
+| `/dashboard?platform=facebook` | Facebook Visa lead dashboard |
 | `/dashboard?platform=whatsapp` | WhatsApp Visa dashboard |
 | `/dashboard?platform=youtube` | YouTube comment analytics |
 
@@ -87,11 +87,11 @@ In production (Vercel), set the backend base URLs for the serverless proxies:
 | `FACEBOOK_API_URL`, `VITE_FACEBOOK_API_URL`, or `VITE_VISA_API_URL` | Facebook and Visa backend base URL |
 | `WHATSAPP_API_URL` (or `VITE_WHATSAPP_API_URL`) | WhatsApp backend base URL |
 | `REAL_ESTATE_API_URL` (or `VITE_REAL_ESTATE_API_URL`) | Real Estate backend base URL |
-| `VITE_VISA_SSE_BASE` | Visa/WhatsApp backend base URL for live updates |
+| `VITE_VISA_SSE_BASE` | Visa Facebook backend base URL for live updates |
 | `VITE_REAL_ESTATE_SSE_BASE` | Real Estate backend base URL for live updates |
 | `YOUTUBE_API_URL` (or `VITE_YOUTUBE_API_URL`) | YouTube backend base URL |
 | `VITE_WHATSAPP_NUMBER` | WhatsApp Business number for the experience link |
-| `VITE_CHAT_API_URL` | Chat bot backend origin; allow the website origin in backend CORS |
+| `CHAT_API_URL` (or `VITE_CHAT_API_URL`) | Chat bot backend origin; allow the website origin in backend CORS |
 | `VITE_RECAPTCHA_SITE_KEY` | Google reCAPTCHA v2 checkbox site key |
 
 Keep the existing API URL variables. Set the two SSE base variables to the same
@@ -99,12 +99,17 @@ backend hosts as Visa and Real Estate respectively, in Vercel as well as local
 `.env` configuration, then redeploy. Live updates use same-origin Vercel streaming
 proxies in production and the Vite SSE proxies in local development.
 
-The shared lead dashboard uses the Real Estate API origin for platform-scoped
-stats, leads, engagement, and SSE: Facebook Real Estate maps to `messenger`,
-WhatsApp maps to `whatsapp`, and Website Chat maps to `web`. The backend must
-provide `/estate/stats/{platform}`, `/estate/leads/{platform}`,
-`/estate/engagement/{platform}`, and
+The Facebook dashboard is labeled Visa and uses the shared dashboard backend
+with `platform=messenger` for stats, leads, engagement, and SSE. WhatsApp and
+Website Chat use the same backend with `platform=whatsapp` and `platform=web`.
+The backend must provide `/estate/stats/{platform}`,
+`/estate/leads/{platform}`, `/estate/engagement/{platform}`, and
 `/estate/dashboard/stream?platform={platform}`.
+
+The Website Chat dashboard's **Open the live Website Chat experience** button
+opens the chat widget, which sends messages to `POST /chat`. Configure
+`VITE_CHAT_API_URL` for the local Vite proxy and `CHAT_API_URL` (or
+`VITE_CHAT_API_URL`) for the production `/api/chat` proxy.
 
 Register the production hostname in the Google reCAPTCHA admin console using the
 reCAPTCHA v2 **“I'm not a robot” Checkbox** type. The demo form submits to the YouTube
