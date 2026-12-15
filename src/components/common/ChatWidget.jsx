@@ -6,10 +6,10 @@ const CHAT_API_URL = import.meta.env.DEV ? '/chat-api/chat' : '/api/chat';
 export const OPEN_CHAT_EVENT = 'leadhive:open-chat';
 
 const QUICK_REPLIES = [
-  { label: 'Our Projects', emoji: '🏗️', message: 'What projects does Tanveer Associates offer?' },
-  { label: 'Properties & Plots', emoji: '🏠', message: 'What are the available plots and properties?' },
-  { label: 'Payment Plans', emoji: '💰', message: 'Tell me about payment plans and pricing' },
-  { label: 'Site Visit', emoji: '📍', message: 'I want to schedule a site visit' },
+  { label: 'Our Services', emoji: '🌍', message: 'What immigration services does Tashfeen Immigration Solutions offer?' },
+  { label: 'Visa Options', emoji: '🛂', message: 'What visa options are available?' },
+  { label: 'Processing Time', emoji: '⏱️', message: 'What is the estimated visa processing time?' },
+  { label: 'Book a Consultation', emoji: '📅', message: 'I want to book an immigration consultation' },
   { label: 'Talk to a Specialist', emoji: '💬', message: "I'd like to speak with a specialist", fullWidth: true },
 ];
 
@@ -43,7 +43,7 @@ export function ChatWidget({ showLauncher = true }) {
     {
       id: 'welcome',
       sender: 'assistant',
-      text: '👋 Welcome to Tanveer Associates!\nHow can we help you find your dream property?',
+      text: '👋 Welcome to Tashfeen Immigration Solutions!\nHow can we help with your immigration journey?',
       timestamp: getTimestamp(),
     },
   ]);
@@ -128,15 +128,15 @@ export function ChatWidget({ showLauncher = true }) {
   return (
     <div className="ta-chat-widget">
       {isOpen && (
-        <section className="ta-chat-panel" role="dialog" aria-label="LeadHive AI chat assistant">
+        <section className="ta-chat-panel" role="dialog" aria-label="Tashfeen Immigration Solutions chat assistant">
           <header className="ta-chat-header">
             <div className="ta-chat-avatar">
-              <img src="/leadhive-icon.png" alt="LeadHive AI" />
+              <img src="/leadhive-icon.png" alt="Tashfeen Immigration Solutions" />
             </div>
             <div className="ta-chat-heading">
-              <h2>LeadHive AI</h2>
+              <h2>Tashfeen Immigration Solutions</h2>
               <p>
-                Currently in use by <strong>Tanveer Associates Real Estate</strong> for a demo
+                Immigration guidance for <strong>Tashfeen Immigration Solutions</strong>
               </p>
               <button
                 className={`ta-chat-availability ${isOnline ? 'online' : 'offline'}`}
@@ -205,7 +205,7 @@ export function ChatWidget({ showLauncher = true }) {
                 <Send size={17} />
               </button>
             </form>
-            <p className="ta-chat-powered">Powered by <strong>LeadHive AI</strong></p>
+            <p className="ta-chat-powered">Powered by <strong>Tashfeen Immigration Solutions</strong></p>
           </footer>
         </section>
       )}
